@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Keboola\ObjectEncryptor\Tests;
 
+use Google\ApiCore\ValidationException;
 use Google\Cloud\Kms\V1\DecryptResponse;
 use Google\Cloud\Kms\V1\EncryptResponse;
 use Google\Cloud\Kms\V1\KeyManagementServiceClient;
@@ -161,7 +162,7 @@ class GenericGKMWrapperTest extends AbstractTestCase
         );
         $wrapper = new GenericGKMSWrapper($mockClient, $options);
         self::expectException(ApplicationException::class);
-        self::expectExceptionMessage('Ciphering failed: mock failed to connect');
+        self::expectExceptionMessage('Ciphering failed: ' . ConnectException::class);
         $wrapper->encrypt('secret');
     }
 
@@ -246,7 +247,7 @@ class GenericGKMWrapperTest extends AbstractTestCase
             ),
         );
         self::expectException(ApplicationException::class);
-        self::expectExceptionMessage('Ciphering failed: Could not map bindings for');
+        self::expectExceptionMessage('Ciphering failed: ' . ValidationException::class);
         $wrapper->encrypt('test');
     }
 

@@ -12,6 +12,7 @@ use Google\Cloud\Kms\V1\KeyManagementServiceClient;
 use JsonException;
 use Keboola\AzureKeyVaultClient\Client;
 use Keboola\AzureKeyVaultClient\Exception\ClientException;
+use Keboola\AzureKeyVaultClient\Exception\InvalidResponseException;
 use Keboola\AzureKeyVaultClient\Responses\SecretBundle;
 use Keboola\ObjectEncryptor\EncryptorOptions;
 use Keboola\ObjectEncryptor\Exception\ApplicationException;
@@ -168,7 +169,7 @@ class ExceptionSensitiveDataTest extends TestCase
 
         $e = $this->catchException(fn() => $wrapper->encrypt(self::CANARY));
 
-        self::assertSame('Ciphering failed: GKMS is down', $e->getMessage());
+        self::assertSame('Ciphering failed: ' . RuntimeException::class, $e->getMessage());
         $this->assertCanaryAbsent($e);
     }
 
@@ -187,7 +188,7 @@ class ExceptionSensitiveDataTest extends TestCase
         $e = $this->catchException(fn() => $wrapper->encrypt('secret'));
 
         self::assertSame(ApplicationException::class, get_class($e));
-        self::assertSame('Ciphering failed: Invalid response from Azure Key Vault.', $e->getMessage());
+        self::assertSame('Ciphering failed: ' . InvalidResponseException::class, $e->getMessage());
         self::assertSame(0, $e->getCode());
         $this->assertCanaryAbsent($e);
     }
@@ -218,7 +219,7 @@ class ExceptionSensitiveDataTest extends TestCase
         $e = $this->catchException(fn() => $wrapper->encrypt('secret'));
 
         self::assertSame(ApplicationException::class, get_class($e));
-        self::assertSame('Ciphering failed: Invalid response from Azure Key Vault.', $e->getMessage());
+        self::assertSame('Ciphering failed: Control character error, possibly incorrectly encoded', $e->getMessage());
         self::assertSame(JSON_ERROR_CTRL_CHAR, $e->getCode());
         $this->assertCanaryAbsent($e);
     }

@@ -228,7 +228,7 @@ class GenericAKVWrapperTest extends AbstractTestCase
         $secret = 'secret';
         $mockWrapper = $this->getMockWrapper($mockClient);
         self::expectException(ApplicationException::class);
-        self::expectExceptionMessage('Ciphering failed: mock failed to connect');
+        self::expectExceptionMessage('Ciphering failed: ' . ConnectException::class);
         $mockWrapper->encrypt($secret);
     }
 

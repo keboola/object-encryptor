@@ -6,10 +6,8 @@ namespace Keboola\ObjectEncryptor\Wrapper;
 
 use Defuse\Crypto\Crypto;
 use Defuse\Crypto\Key;
-use JsonException;
 use Keboola\AzureKeyVaultClient\Authentication\AuthenticatorFactory;
 use Keboola\AzureKeyVaultClient\Client;
-use Keboola\AzureKeyVaultClient\Exception\InvalidResponseException;
 use Keboola\AzureKeyVaultClient\GuzzleClientFactory;
 use Keboola\AzureKeyVaultClient\Requests\SecretAttributes;
 use Keboola\AzureKeyVaultClient\Requests\SetSecretRequest;
@@ -98,8 +96,8 @@ class GenericAKVWrapper implements CryptoWrapperInterface
                 (string) gzuncompress((string) base64_decode($data)),
                 ['allowed_classes' => false],
             );
-        } catch (Throwable $e) {
-            throw new UserException('Deciphering failed.', 0, $e);
+        } catch (Throwable) {
+            throw new UserException('Deciphering failed.');
         }
     }
 
@@ -133,27 +131,12 @@ class GenericAKVWrapper implements CryptoWrapperInterface
                 self::SECRET_VERSION => $secret->getVersion(),
             ]);
         } catch (Throwable $e) {
-            if ($this->mayExposeResponse($e)) {
-                throw new ApplicationException(
-                    'Ciphering failed: Invalid response from Azure Key Vault.',
-                    $e->getCode(),
-                );
-            }
             throw new ApplicationException(
-                'Ciphering failed: ' . $e->getMessage(),
+                'Ciphering failed: ' . PreviousException::messageWithoutValues($e),
                 $e->getCode(),
                 PreviousException::withoutValues($e),
             );
         }
-    }
-
-    /**
-     * The Key Vault client keeps the raw response, which contains the key, in the message of
-     * InvalidResponseException and in the stack trace of a JSON parsing failure.
-     */
-    private function mayExposeResponse(Throwable $e): bool
-    {
-        return $e instanceof InvalidResponseException || $e->getPrevious() instanceof JsonException;
     }
 
     private function verifyMetadata(array $cipherMetadata, array $localMetadata): void
@@ -189,10 +172,16 @@ class GenericAKVWrapper implements CryptoWrapperInterface
                 throw new ApplicationException('Deciphering failed.');
             }
         } catch (Throwable $e) {
-            $previous = $this->mayExposeResponse($e) ? null : $e;
-            throw new ApplicationException('Deciphering failed.', $e->getCode(), $previous);
+            throw new ApplicationException(
+                'Deciphering failed.',
+                $e->getCode(),
+                PreviousException::withoutValues($e),
+            );
         }
         $this->verifyMetadata($decryptedContext[self::METADATA_INDEX], $this->metadata);
+        if (!is_string($encrypted[self::PAYLOAD_INDEX])) {
+            throw new ApplicationException('Deciphering failed.');
+        }
         try {
             $key = Key::loadFromAsciiSafeString($decryptedContext[self::KEY_INDEX]);
             return Crypto::decrypt($encrypted[self::PAYLOAD_INDEX], $key, true);

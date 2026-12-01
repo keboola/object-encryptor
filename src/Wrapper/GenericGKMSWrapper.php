@@ -69,8 +69,8 @@ class GenericGKMSWrapper implements CryptoWrapperInterface
                 (string) gzuncompress((string) base64_decode($data)),
                 ['allowed_classes' => false],
             );
-        } catch (Throwable $e) {
-            throw new UserException('Deciphering failed.', 0, $e);
+        } catch (Throwable) {
+            throw new UserException('Deciphering failed.');
         }
     }
 
@@ -102,7 +102,7 @@ class GenericGKMSWrapper implements CryptoWrapperInterface
             ]);
         } catch (Throwable $e) {
             throw new ApplicationException(
-                'Ciphering failed: ' . $e->getMessage(),
+                'Ciphering failed: ' . PreviousException::messageWithoutValues($e),
                 $e->getCode(),
                 PreviousException::withoutValues($e),
             );
@@ -129,9 +129,17 @@ class GenericGKMSWrapper implements CryptoWrapperInterface
             });
             assert(is_string($decryptedKey));
         } catch (ApiException $e) {
-            throw new UserException('Deciphering failed.', $e->getCode(), $e);
+            throw new UserException('Deciphering failed.', $e->getCode(), PreviousException::withoutValues($e));
         } catch (Throwable $e) {
-            throw new ApplicationException('Deciphering failed.', $e->getCode(), $e);
+            throw new ApplicationException(
+                'Deciphering failed.',
+                $e->getCode(),
+                PreviousException::withoutValues($e),
+            );
+        }
+
+        if (!is_string($encrypted[self::PAYLOAD_INDEX])) {
+            throw new ApplicationException('Deciphering failed.');
         }
 
         try {
