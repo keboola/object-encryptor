@@ -347,7 +347,7 @@ class ObjectEncryptor
      * @throws ApplicationException
      * @throws UserException
      */
-    private function encrypt(#[SensitiveParameter] $data, array $wrappers, string $wrapperName)
+    private function encrypt(#[SensitiveParameter] $data, #[SensitiveParameter] array $wrappers, string $wrapperName)
     {
         foreach ($wrappers as $cryptoWrapper) {
             if (get_class($cryptoWrapper) === $wrapperName) {
@@ -379,7 +379,7 @@ class ObjectEncryptor
      * @throws ApplicationException
      * @throws UserException
      */
-    private function decrypt(#[SensitiveParameter] $data, array $wrappers)
+    private function decrypt(#[SensitiveParameter] $data, #[SensitiveParameter] array $wrappers)
     {
         if (is_scalar($data)) {
             return $this->decryptValue($data, $wrappers);
@@ -394,8 +394,10 @@ class ObjectEncryptor
         throw new ApplicationException('Only stdClass, array and string are supported types for decryption.');
     }
 
-    private function findWrapper(#[SensitiveParameter] string $value, array $wrappers): ?CryptoWrapperInterface
-    {
+    private function findWrapper(
+        #[SensitiveParameter] string $value,
+        #[SensitiveParameter] array $wrappers,
+    ): ?CryptoWrapperInterface {
         $selectedWrapper = null;
         foreach ($wrappers as $wrapper) {
             if (str_starts_with($value, $wrapper->getPrefix())) {
@@ -405,7 +407,7 @@ class ObjectEncryptor
         return $selectedWrapper;
     }
 
-    private function decryptValue(#[SensitiveParameter] string $value, array $wrappers): string
+    private function decryptValue(#[SensitiveParameter] string $value, #[SensitiveParameter] array $wrappers): string
     {
         if ($value === '' || RegexHelper::matchesVariable($value)) {
             return $value;
@@ -435,8 +437,8 @@ class ObjectEncryptor
         $key,
         #[SensitiveParameter]
         $value,
-        array $wrappers,
-        CryptoWrapperInterface $wrapper,
+        #[SensitiveParameter] array $wrappers,
+        #[SensitiveParameter] CryptoWrapperInterface $wrapper,
     ) {
         if (is_scalar($value) || is_null($value)) {
             if (str_starts_with((string) $key, '#')) {
@@ -511,8 +513,8 @@ class ObjectEncryptor
     private function encryptValue(
         #[SensitiveParameter]
         string $value,
-        array $wrappers,
-        CryptoWrapperInterface $wrapper,
+        #[SensitiveParameter] array $wrappers,
+        #[SensitiveParameter] CryptoWrapperInterface $wrapper,
     ): string {
         if (RegexHelper::matchesVariable($value)) {
             return $value;
@@ -533,8 +535,8 @@ class ObjectEncryptor
     private function encryptArray(
         #[SensitiveParameter]
         array $data,
-        array $wrappers,
-        CryptoWrapperInterface $wrapper,
+        #[SensitiveParameter] array $wrappers,
+        #[SensitiveParameter] CryptoWrapperInterface $wrapper,
     ): array {
         $result = [];
         foreach ($data as $key => $value) {
@@ -546,8 +548,8 @@ class ObjectEncryptor
     private function encryptObject(
         #[SensitiveParameter]
         stdClass $data,
-        array $wrappers,
-        CryptoWrapperInterface $wrapper,
+        #[SensitiveParameter] array $wrappers,
+        #[SensitiveParameter] CryptoWrapperInterface $wrapper,
     ): stdClass {
         $result = new stdClass();
         foreach (get_object_vars($data) as $key => $value) {
@@ -561,7 +563,7 @@ class ObjectEncryptor
      * @param mixed $value Value to decrypt.
      * @return array|bool|float|int|stdClass|string|null Decrypted value.
      */
-    private function decryptItem($key, #[SensitiveParameter] $value, array $wrappers)
+    private function decryptItem($key, #[SensitiveParameter] $value, #[SensitiveParameter] array $wrappers)
     {
         if (is_scalar($value) || is_null($value)) {
             if (substr((string) $key, 0, 1) === '#') {
@@ -584,8 +586,10 @@ class ObjectEncryptor
         }
     }
 
-    private function decryptObject(#[SensitiveParameter] stdClass $data, array $wrappers): stdClass
-    {
+    private function decryptObject(
+        #[SensitiveParameter] stdClass $data,
+        #[SensitiveParameter] array $wrappers,
+    ): stdClass {
         $result = new stdClass();
         foreach (get_object_vars($data) as $key => $value) {
             $result->{$key} = $this->decryptItem($key, $value, $wrappers);
@@ -593,7 +597,7 @@ class ObjectEncryptor
         return $result;
     }
 
-    private function decryptArray(#[SensitiveParameter] array $data, array $wrappers): array
+    private function decryptArray(#[SensitiveParameter] array $data, #[SensitiveParameter] array $wrappers): array
     {
         $result = [];
         foreach ($data as $key => $value) {

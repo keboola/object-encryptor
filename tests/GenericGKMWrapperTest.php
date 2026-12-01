@@ -162,7 +162,7 @@ class GenericGKMWrapperTest extends AbstractTestCase
         );
         $wrapper = new GenericGKMSWrapper($mockClient, $options);
         self::expectException(ApplicationException::class);
-        self::expectExceptionMessage('Ciphering failed: ' . ConnectException::class);
+        self::expectExceptionMessage('Ciphering failed: mock failed to connect');
         $wrapper->encrypt('secret');
     }
 

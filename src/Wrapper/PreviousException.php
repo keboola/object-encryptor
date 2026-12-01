@@ -7,6 +7,7 @@ namespace Keboola\ObjectEncryptor\Wrapper;
 use Aws\Exception\AwsException;
 use Defuse\Crypto\Exception\CryptoException;
 use Google\ApiCore\ApiException;
+use GuzzleHttp\Exception\ConnectException;
 use Keboola\AzureKeyVaultClient\Exception\ClientException;
 use Keboola\AzureKeyVaultClient\Exception\InvalidResponseException;
 use Keboola\ObjectEncryptor\Exception\ApplicationException;
@@ -51,6 +52,7 @@ class PreviousException
         return $e instanceof ApiException
             || $e instanceof AwsException
             || ($e instanceof ClientException && !$e instanceof InvalidResponseException)
-            || $e instanceof CryptoException;
+            || $e instanceof CryptoException
+            || $e instanceof ConnectException;
     }
 }

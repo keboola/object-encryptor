@@ -21,8 +21,12 @@ use Google\Cloud\Kms\V1\DecryptResponse;
 use Google\Cloud\Kms\V1\KeyManagementServiceClient;
 use Google\Protobuf\Internal\GPBDecodeException;
 use GuzzleHttp\Client as GuzzleClient;
+use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Exception\RequestException;
+use GuzzleHttp\Exception\TransferException;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use Keboola\AzureKeyVaultClient\Authentication\AuthenticatorFactory;
 use Keboola\AzureKeyVaultClient\Client;
@@ -33,6 +37,8 @@ use Keboola\AzureKeyVaultClient\Responses\SecretBundle;
 use Keboola\ObjectEncryptor\EncryptorOptions;
 use Keboola\ObjectEncryptor\Exception\ApplicationException;
 use Keboola\ObjectEncryptor\Exception\UserException;
+use Keboola\ObjectEncryptor\ObjectEncryptor;
+use Keboola\ObjectEncryptor\Wrapper\CryptoWrapperInterface;
 use Keboola\ObjectEncryptor\Wrapper\GenericAKVWrapper;
 use Keboola\ObjectEncryptor\Wrapper\GenericGKMSWrapper;
 use Keboola\ObjectEncryptor\Wrapper\GenericKMSWrapper;
@@ -43,6 +49,7 @@ use Psr\Http\Message\RequestInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use ReflectionFunction;
+use ReflectionProperty;
 use RuntimeException;
 use SensitiveParameterValue;
 use Throwable;
@@ -114,6 +121,9 @@ class ExceptionChainTest extends TestCase
         yield 'AWS KMS' => [fn() => new KmsException('provider message', new Command('Decrypt'))];
         yield 'Key Vault' => [fn() => new ClientException('provider message', 401)];
         yield 'Defuse' => [fn() => new WrongKeyOrModifiedCiphertextException('provider message')];
+        yield 'connection' => [
+            fn() => new ConnectException('provider message', new Request('GET', 'https://example.com')),
+        ];
     }
 
     /**
@@ -134,6 +144,10 @@ class ExceptionChainTest extends TestCase
         yield 'Key Vault response' => [fn() => new InvalidResponseException(self::PLAIN)];
         yield 'protobuf' => [fn() => new GPBDecodeException(self::PLAIN)];
         yield 'type error' => [fn() => new TypeError(self::PLAIN)];
+        yield 'transfer' => [fn() => new TransferException(self::PLAIN)];
+        yield 'request' => [
+            fn() => new RequestException(self::PLAIN, new Request('GET', 'https://example.com')),
+        ];
         yield 'unknown' => [fn() => new RuntimeException(self::PLAIN, 12, new RuntimeException(self::PLAIN))];
     }
 
@@ -415,6 +429,64 @@ class ExceptionChainTest extends TestCase
         $this->assertUnreachable($e, self::KEY, $this->getUnreadableData());
     }
 
+    /**
+     * @dataProvider encryptorFailureProvider
+     */
+    public function testEncryptorExceptionDoesNotReferenceWrappers(Closure $action): void
+    {
+        $encryptor = new ObjectEncryptor(new EncryptorOptions(
+            stackId: 'stack',
+            kmsKeyId: 'key',
+            kmsRegion: 'eu-central-1',
+            backoffMaxTries: 1,
+        ));
+        (new ReflectionProperty(ObjectEncryptor::class, 'kmsClient'))->setValue(
+            $encryptor,
+            $this->getKmsClient(400, '{"__type":"AccessDeniedException","message":"denied"}'),
+        );
+
+        $e = $this->catchException(fn() => $action($encryptor));
+
+        $found = [];
+        for ($current = $e; $current !== null; $current = $current->getPrevious()) {
+            foreach ($current->getTrace() as $frame) {
+                $class = $frame['class'] ?? '';
+                if (str_starts_with($class, 'PHPUnit\\') || str_starts_with($class, __NAMESPACE__ . '\\')) {
+                    continue;
+                }
+                $seen = [];
+                $instances = $this->findInstances(
+                    $frame['args'] ?? [],
+                    [CryptoWrapperInterface::class, KmsClient::class, KeyManagementServiceClient::class],
+                    $seen,
+                );
+                foreach ($instances as $instance) {
+                    $found[] = sprintf('%s::%s %s', $class, $frame['function'], $instance);
+                }
+            }
+        }
+        self::assertSame([], $found);
+    }
+
+    public function encryptorFailureProvider(): iterable
+    {
+        yield 'decrypt array' => [
+            fn(ObjectEncryptor $encryptor) => $encryptor->decryptGeneric(['key' => ['#a' => 'KBC::Secure::x']]),
+        ];
+        yield 'decrypt object' => [
+            fn(ObjectEncryptor $encryptor) => $encryptor->decryptGeneric((object) ['#a' => 'KBC::Secure::x']),
+        ];
+        yield 'decrypt string' => [
+            fn(ObjectEncryptor $encryptor) => $encryptor->decryptGeneric('not encrypted'),
+        ];
+        yield 'encrypt array' => [
+            fn(ObjectEncryptor $encryptor) => $encryptor->encryptGeneric(['key' => ['#a' => 'value']]),
+        ];
+        yield 'encrypt object' => [
+            fn(ObjectEncryptor $encryptor) => $encryptor->encryptGeneric((object) ['#a' => 'value']),
+        ];
+    }
+
     public function testGkmsClientDoesNotLog(): void
     {
         $this->setEnvironment('GOOGLE_SDK_PHP_LOGGING', 'true');
@@ -425,7 +497,7 @@ class ExceptionChainTest extends TestCase
         );
 
         $seen = [];
-        self::assertSame([], $this->findLoggers($client, $seen));
+        self::assertSame([], $this->findInstances($client, [LoggerInterface::class], $seen));
     }
 
     private function asciiSafeKey(): string
@@ -601,30 +673,36 @@ class ExceptionChainTest extends TestCase
     }
 
     /**
+     * @param list<class-string> $classes
      * @param array<int, true> $seen
-     * @return list<string>
+     * @return list<string> class names of the instances reachable from the value
      */
-    private function findLoggers(mixed $value, array &$seen): array
+    private function findInstances(mixed $value, array $classes, array &$seen): array
     {
-        if ($value instanceof LoggerInterface) {
-            return [get_class($value)];
-        }
         if (is_object($value)) {
-            if (isset($seen[spl_object_id($value)])) {
+            if ($value instanceof SensitiveParameterValue || isset($seen[spl_object_id($value)])) {
                 return [];
             }
             $seen[spl_object_id($value)] = true;
-            $value = $value instanceof Closure
-                ? (new ReflectionFunction($value))->getStaticVariables()
-                : (array) $value;
-        }
-        $loggers = [];
-        if (is_array($value)) {
-            foreach ($value as $item) {
-                array_push($loggers, ...$this->findLoggers($item, $seen));
+            foreach ($classes as $class) {
+                if ($value instanceof $class) {
+                    return [get_class($value)];
+                }
+            }
+            if ($value instanceof Closure) {
+                $function = new ReflectionFunction($value);
+                $value = [$function->getStaticVariables(), $function->getClosureThis()];
+            } else {
+                $value = (array) $value;
             }
         }
-        return $loggers;
+        $instances = [];
+        if (is_array($value)) {
+            foreach ($value as $item) {
+                array_push($instances, ...$this->findInstances($item, $classes, $seen));
+            }
+        }
+        return $instances;
     }
 
     private function catchException(callable $action): Throwable

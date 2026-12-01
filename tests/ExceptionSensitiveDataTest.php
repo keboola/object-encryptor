@@ -342,7 +342,7 @@ class ExceptionSensitiveDataTest extends TestCase
                 if ($method->getName() === 'setMetadataValue') {
                     continue;
                 }
-                if (in_array($parameter->getName(), ['data', 'value', 'encryptedData'], true)
+                if (in_array($parameter->getName(), ['data', 'value', 'encryptedData', 'wrappers', 'wrapper'], true)
                     && !$parameter->getAttributes(SensitiveParameter::class)
                 ) {
                     $unprotected[] = sprintf('%s($%s)', $method->getName(), $parameter->getName());
