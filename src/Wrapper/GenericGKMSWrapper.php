@@ -18,6 +18,7 @@ use Keboola\ObjectEncryptor\Exception\UserException;
 use Retry\BackOff\ExponentialBackOffPolicy;
 use Retry\Policy\SimpleRetryPolicy;
 use Retry\RetryProxy;
+use SensitiveParameter;
 use Throwable;
 
 /**
@@ -61,7 +62,7 @@ class GenericGKMSWrapper implements CryptoWrapperInterface
         return base64_encode((string) gzcompress(serialize($data)));
     }
 
-    private function decode(string $data): array
+    private function decode(#[SensitiveParameter] string $data): array
     {
         try {
             return (array) @unserialize(
@@ -81,7 +82,7 @@ class GenericGKMSWrapper implements CryptoWrapperInterface
     {
     }
 
-    public function encrypt(?string $data): string
+    public function encrypt(#[SensitiveParameter] ?string $data): string
     {
         $this->validateState();
         try {
@@ -104,7 +105,7 @@ class GenericGKMSWrapper implements CryptoWrapperInterface
         }
     }
 
-    public function decrypt(string $encryptedData): string
+    public function decrypt(#[SensitiveParameter] string $encryptedData): string
     {
         $this->validateState();
         $encrypted = $this->decode($encryptedData);

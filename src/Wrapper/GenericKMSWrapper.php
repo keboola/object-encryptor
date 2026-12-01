@@ -16,6 +16,7 @@ use Keboola\ObjectEncryptor\Exception\UserException;
 use Retry\BackOff\ExponentialBackOffPolicy;
 use Retry\Policy\SimpleRetryPolicy;
 use Retry\RetryProxy;
+use SensitiveParameter;
 use Throwable;
 
 /**
@@ -97,7 +98,7 @@ class GenericKMSWrapper implements CryptoWrapperInterface
         return 'KBC::Secure::';
     }
 
-    public function encrypt(?string $data): string
+    public function encrypt(#[SensitiveParameter] ?string $data): string
     {
         $this->validateState();
         try {
@@ -110,7 +111,7 @@ class GenericKMSWrapper implements CryptoWrapperInterface
         }
     }
 
-    public function decrypt(string $encryptedData): string
+    public function decrypt(#[SensitiveParameter] string $encryptedData): string
     {
         $this->validateState();
         try {

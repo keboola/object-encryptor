@@ -8,6 +8,7 @@ use Defuse\Crypto\Crypto;
 use Defuse\Crypto\Key;
 use Keboola\AzureKeyVaultClient\Authentication\AuthenticatorFactory;
 use Keboola\AzureKeyVaultClient\Client;
+use Keboola\AzureKeyVaultClient\Exception\InvalidResponseException;
 use Keboola\AzureKeyVaultClient\GuzzleClientFactory;
 use Keboola\AzureKeyVaultClient\Requests\SecretAttributes;
 use Keboola\AzureKeyVaultClient\Requests\SetSecretRequest;
@@ -19,6 +20,7 @@ use Psr\Log\NullLogger;
 use Retry\BackOff\ExponentialBackOffPolicy;
 use Retry\Policy\SimpleRetryPolicy;
 use Retry\RetryProxy;
+use SensitiveParameter;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
 
@@ -79,7 +81,7 @@ class GenericAKVWrapper implements CryptoWrapperInterface
     /**
      * @param mixed $data
      */
-    private function encode($data): string
+    private function encode(#[SensitiveParameter] $data): string
     {
         return base64_encode((string) gzcompress(serialize($data)));
     }
@@ -88,7 +90,7 @@ class GenericAKVWrapper implements CryptoWrapperInterface
      * @return mixed
      * @throws UserException
      */
-    private function decode(string $data)
+    private function decode(#[SensitiveParameter] string $data)
     {
         try {
             return @unserialize(
@@ -108,7 +110,7 @@ class GenericAKVWrapper implements CryptoWrapperInterface
     {
     }
 
-    public function encrypt(?string $data): string
+    public function encrypt(#[SensitiveParameter] ?string $data): string
     {
         $this->validateState();
         try {
@@ -129,6 +131,9 @@ class GenericAKVWrapper implements CryptoWrapperInterface
                 self::SECRET_NAME => $secret->getName(),
                 self::SECRET_VERSION => $secret->getVersion(),
             ]);
+        } catch (InvalidResponseException $e) {
+            // The message may contain the raw Key Vault response with the key, so it must not be passed on.
+            throw new ApplicationException('Ciphering failed: Invalid response from Azure Key Vault.', $e->getCode());
         } catch (Throwable $e) {
             throw new ApplicationException('Ciphering failed: ' . $e->getMessage(), $e->getCode(), $e);
         }
@@ -143,7 +148,7 @@ class GenericAKVWrapper implements CryptoWrapperInterface
         }
     }
 
-    public function decrypt(string $encryptedData): string
+    public function decrypt(#[SensitiveParameter] string $encryptedData): string
     {
         $this->validateState();
         $encrypted = $this->decode($encryptedData);
@@ -166,6 +171,9 @@ class GenericAKVWrapper implements CryptoWrapperInterface
             ) {
                 throw new ApplicationException('Deciphering failed.');
             }
+        } catch (InvalidResponseException $e) {
+            // The message may contain the raw Key Vault response with the key, so it must not be chained.
+            throw new ApplicationException('Deciphering failed.', $e->getCode());
         } catch (Throwable $e) {
             throw new ApplicationException('Deciphering failed.', $e->getCode(), $e);
         }
