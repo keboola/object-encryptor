@@ -18,6 +18,7 @@ use Keboola\ObjectEncryptor\Exception\UserException;
 use Retry\BackOff\ExponentialBackOffPolicy;
 use Retry\Policy\SimpleRetryPolicy;
 use Retry\RetryProxy;
+use SensitiveParameter;
 use Throwable;
 
 /**
@@ -61,15 +62,15 @@ class GenericGKMSWrapper implements CryptoWrapperInterface
         return base64_encode((string) gzcompress(serialize($data)));
     }
 
-    private function decode(string $data): array
+    private function decode(#[SensitiveParameter] string $data): array
     {
         try {
             return (array) @unserialize(
                 (string) gzuncompress((string) base64_decode($data)),
                 ['allowed_classes' => false],
             );
-        } catch (Throwable $e) {
-            throw new UserException('Deciphering failed.', 0, $e);
+        } catch (Throwable) {
+            throw new UserException('Deciphering failed.');
         }
     }
 
@@ -81,7 +82,7 @@ class GenericGKMSWrapper implements CryptoWrapperInterface
     {
     }
 
-    public function encrypt(?string $data): string
+    public function encrypt(#[SensitiveParameter] ?string $data): string
     {
         $this->validateState();
         try {
@@ -100,11 +101,15 @@ class GenericGKMSWrapper implements CryptoWrapperInterface
                 self::KEY_INDEX => $encryptedKey,
             ]);
         } catch (Throwable $e) {
-            throw new ApplicationException('Ciphering failed: ' . $e->getMessage(), $e->getCode(), $e);
+            throw new ApplicationException(
+                'Ciphering failed: ' . PreviousException::messageWithoutValues($e),
+                $e->getCode(),
+                PreviousException::withoutValues($e),
+            );
         }
     }
 
-    public function decrypt(string $encryptedData): string
+    public function decrypt(#[SensitiveParameter] string $encryptedData): string
     {
         $this->validateState();
         $encrypted = $this->decode($encryptedData);
@@ -124,16 +129,24 @@ class GenericGKMSWrapper implements CryptoWrapperInterface
             });
             assert(is_string($decryptedKey));
         } catch (ApiException $e) {
-            throw new UserException('Deciphering failed.', $e->getCode(), $e);
+            throw new UserException('Deciphering failed.', $e->getCode(), PreviousException::withoutValues($e));
         } catch (Throwable $e) {
-            throw new ApplicationException('Deciphering failed.', $e->getCode(), $e);
+            throw new ApplicationException(
+                'Deciphering failed.',
+                $e->getCode(),
+                PreviousException::withoutValues($e),
+            );
+        }
+
+        if (!is_string($encrypted[self::PAYLOAD_INDEX])) {
+            throw new ApplicationException('Deciphering failed.');
         }
 
         try {
             $key = Key::loadFromAsciiSafeString($decryptedKey);
             return Crypto::decrypt($encrypted[self::PAYLOAD_INDEX], $key, true);
         } catch (Throwable $e) {
-            throw new ApplicationException('Deciphering failed.', $e->getCode(), $e);
+            throw new ApplicationException('Deciphering failed.', $e->getCode(), PreviousException::withoutValues($e));
         }
     }
 

@@ -162,12 +162,11 @@ class ObjectEncryptorTest extends AbstractTestCase
         return [
             'somewhat similar' => [
                 'KBC::ComponentSecureKV::eJxLtDK2qs60Mrthis is not a valid cipher but it looks like one lo1Sww=',
-                'Value "KBC::ComponentSecureKV::eJxLtDK2qs60Mrthis is not a valid cipher but it looks like one lo1Sww="'
-                . ' is not an encrypted value.',
+                'Value with prefix "KBC::ComponentSecureKV::" is not an encrypted value.',
             ],
             'completely off' => [
                 'this does not even look like a cipher text',
-                'Value "this does not even look like a cipher text" is not an encrypted value.',
+                'Value is not an encrypted value.',
             ],
             'somewhat similar in key' => [
                 [
@@ -177,8 +176,8 @@ class ObjectEncryptorTest extends AbstractTestCase
                             'looks like one lo1Sww=',
                     ],
                 ],
-                'Invalid cipher text for key #anotherKey Value "KBC::ComponentSecureKV::eJxLtDK2qs60Mrthis is not ' .
-                'a valid cipher but it looks like one lo1Sww=" is not an encrypted value.',
+                'Invalid cipher text for key #anotherKey Value with prefix "KBC::ComponentSecureKV::" ' .
+                'is not an encrypted value.',
             ],
             'completely off in key' => [
                 [
@@ -187,8 +186,7 @@ class ObjectEncryptorTest extends AbstractTestCase
                         '#anotherKey' => 'this does not even look like a cipher text',
                     ],
                 ],
-                'Invalid cipher text for key #anotherKey Value "this does not even look like a cipher text" ' .
-                'is not an encrypted value.',
+                'Invalid cipher text for key #anotherKey Value is not an encrypted value.',
             ],
         ];
     }
@@ -1386,7 +1384,7 @@ class ObjectEncryptorTest extends AbstractTestCase
         self::assertEquals('', $result->key1->key2->{'#emptyToken2'});
 
         $this->expectException(UserException::class);
-        $this->expectExceptionMessage('Value " " is not an encrypted value.');
+        $this->expectExceptionMessage('Value is not an encrypted value.');
         self::assertEquals('', $encryptor->decryptGeneric(' '));
     }
 }

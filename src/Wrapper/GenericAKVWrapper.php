@@ -19,6 +19,7 @@ use Psr\Log\NullLogger;
 use Retry\BackOff\ExponentialBackOffPolicy;
 use Retry\Policy\SimpleRetryPolicy;
 use Retry\RetryProxy;
+use SensitiveParameter;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
 
@@ -79,7 +80,7 @@ class GenericAKVWrapper implements CryptoWrapperInterface
     /**
      * @param mixed $data
      */
-    private function encode($data): string
+    private function encode(#[SensitiveParameter] $data): string
     {
         return base64_encode((string) gzcompress(serialize($data)));
     }
@@ -88,15 +89,15 @@ class GenericAKVWrapper implements CryptoWrapperInterface
      * @return mixed
      * @throws UserException
      */
-    private function decode(string $data)
+    private function decode(#[SensitiveParameter] string $data)
     {
         try {
             return @unserialize(
                 (string) gzuncompress((string) base64_decode($data)),
                 ['allowed_classes' => false],
             );
-        } catch (Throwable $e) {
-            throw new UserException('Deciphering failed.', 0, $e);
+        } catch (Throwable) {
+            throw new UserException('Deciphering failed.');
         }
     }
 
@@ -108,7 +109,7 @@ class GenericAKVWrapper implements CryptoWrapperInterface
     {
     }
 
-    public function encrypt(?string $data): string
+    public function encrypt(#[SensitiveParameter] ?string $data): string
     {
         $this->validateState();
         try {
@@ -130,7 +131,11 @@ class GenericAKVWrapper implements CryptoWrapperInterface
                 self::SECRET_VERSION => $secret->getVersion(),
             ]);
         } catch (Throwable $e) {
-            throw new ApplicationException('Ciphering failed: ' . $e->getMessage(), $e->getCode(), $e);
+            throw new ApplicationException(
+                'Ciphering failed: ' . PreviousException::messageWithoutValues($e),
+                $e->getCode(),
+                PreviousException::withoutValues($e),
+            );
         }
     }
 
@@ -143,7 +148,7 @@ class GenericAKVWrapper implements CryptoWrapperInterface
         }
     }
 
-    public function decrypt(string $encryptedData): string
+    public function decrypt(#[SensitiveParameter] string $encryptedData): string
     {
         $this->validateState();
         $encrypted = $this->decode($encryptedData);
@@ -167,14 +172,21 @@ class GenericAKVWrapper implements CryptoWrapperInterface
                 throw new ApplicationException('Deciphering failed.');
             }
         } catch (Throwable $e) {
-            throw new ApplicationException('Deciphering failed.', $e->getCode(), $e);
+            throw new ApplicationException(
+                'Deciphering failed.',
+                $e->getCode(),
+                PreviousException::withoutValues($e),
+            );
         }
         $this->verifyMetadata($decryptedContext[self::METADATA_INDEX], $this->metadata);
+        if (!is_string($encrypted[self::PAYLOAD_INDEX])) {
+            throw new ApplicationException('Deciphering failed.');
+        }
         try {
             $key = Key::loadFromAsciiSafeString($decryptedContext[self::KEY_INDEX]);
             return Crypto::decrypt($encrypted[self::PAYLOAD_INDEX], $key, true);
         } catch (Throwable $e) {
-            throw new ApplicationException('Deciphering failed.', $e->getCode(), $e);
+            throw new ApplicationException('Deciphering failed.', $e->getCode(), PreviousException::withoutValues($e));
         }
     }
 

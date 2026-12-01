@@ -26,12 +26,14 @@ class GkmsClientFactory
             retries in GenericGKMWrapper. */
         try {
             // Create the handler with passed http client with timeout settings
-            $handler = HttpHandlerFactory::build($this->createHttpClient());
+            $handler = HttpHandlerFactory::build($this->createHttpClient(), false);
 
             // GKM client checks for authorization when created, authorization is cached in memory
             return new KeyManagementServiceClient(
                 [
                     'disableRetries' => true,
+                    // Processed values must not reach any log.
+                    'logger' => false,
                     'transportConfig' => [
                         'rest' => [
                             'httpHandler' => [$handler, 'async'],

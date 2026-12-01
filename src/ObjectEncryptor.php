@@ -35,6 +35,7 @@ use Keboola\ObjectEncryptor\Wrapper\ProjectKMSWrapper;
 use Keboola\ObjectEncryptor\Wrapper\ProjectWideAKVWrapper;
 use Keboola\ObjectEncryptor\Wrapper\ProjectWideGKMSWrapper;
 use Keboola\ObjectEncryptor\Wrapper\ProjectWideKMSWrapper;
+use SensitiveParameter;
 use stdClass;
 use Throwable;
 
@@ -57,7 +58,7 @@ class ObjectEncryptor
      * @param T $data
      * @return T
      */
-    public function encryptGeneric($data)
+    public function encryptGeneric(#[SensitiveParameter] $data)
     {
         if ($this->encryptorOptions->getAkvUrl()) {
             $className = GenericAKVWrapper::class;
@@ -76,7 +77,7 @@ class ObjectEncryptor
      * @param T $data
      * @return T
      */
-    public function encryptForComponent($data, string $componentId)
+    public function encryptForComponent(#[SensitiveParameter] $data, string $componentId)
     {
         if ($this->encryptorOptions->getAkvUrl()) {
             $className = ComponentAKVWrapper::class;
@@ -95,7 +96,7 @@ class ObjectEncryptor
      * @param T $data
      * @return T
      */
-    public function encryptForProject($data, string $componentId, string $projectId)
+    public function encryptForProject(#[SensitiveParameter] $data, string $componentId, string $projectId)
     {
         if ($this->encryptorOptions->getAkvUrl()) {
             $className = ProjectAKVWrapper::class;
@@ -114,8 +115,13 @@ class ObjectEncryptor
      * @param T $data
      * @return T
      */
-    public function encryptForConfiguration($data, string $componentId, string $projectId, string $configurationId)
-    {
+    public function encryptForConfiguration(
+        #[SensitiveParameter]
+        $data,
+        string $componentId,
+        string $projectId,
+        string $configurationId,
+    ) {
         if ($this->encryptorOptions->getAkvUrl()) {
             $className = ConfigurationAKVWrapper::class;
         } elseif ($this->encryptorOptions->getGkmsKeyId()) {
@@ -133,7 +139,7 @@ class ObjectEncryptor
      * @param T $data
      * @return T
      */
-    public function encryptForProjectWide($data, string $projectId)
+    public function encryptForProjectWide(#[SensitiveParameter] $data, string $projectId)
     {
         if ($this->encryptorOptions->getAkvUrl()) {
             $className = ProjectWideAKVWrapper::class;
@@ -153,8 +159,13 @@ class ObjectEncryptor
      * @param self::BRANCH_TYPE_DEFAULT | self::BRANCH_TYPE_DEV $branchType
      * @return T
      */
-    public function encryptForBranchType($data, string $componentId, string $projectId, string $branchType)
-    {
+    public function encryptForBranchType(
+        #[SensitiveParameter]
+        $data,
+        string $componentId,
+        string $projectId,
+        string $branchType,
+    ) {
         if ($this->encryptorOptions->getAkvUrl()) {
             $className = BranchTypeProjectAKVWrapper::class;
         } elseif ($this->encryptorOptions->getGkmsKeyId()) {
@@ -174,6 +185,7 @@ class ObjectEncryptor
      * @return T
      */
     public function encryptForBranchTypeConfiguration(
+        #[SensitiveParameter]
         $data,
         string $componentId,
         string $projectId,
@@ -198,8 +210,12 @@ class ObjectEncryptor
      * @param self::BRANCH_TYPE_DEFAULT | self::BRANCH_TYPE_DEV $branchType
      * @return T
      */
-    public function encryptForProjectWideBranchType($data, string $projectId, string $branchType)
-    {
+    public function encryptForProjectWideBranchType(
+        #[SensitiveParameter]
+        $data,
+        string $projectId,
+        string $branchType,
+    ) {
         if ($this->encryptorOptions->getAkvUrl()) {
             $className = BranchTypeProjectWideAKVWrapper::class;
         } elseif ($this->encryptorOptions->getGkmsKeyId()) {
@@ -217,7 +233,7 @@ class ObjectEncryptor
      * @param T $data
      * @return T
      */
-    public function decryptGeneric($data)
+    public function decryptGeneric(#[SensitiveParameter] $data)
     {
         $wrappers = $this->getWrappers(null, null, null, null);
         return $this->decrypt($data, $wrappers);
@@ -229,7 +245,7 @@ class ObjectEncryptor
      * @param T $data
      * @return T
      */
-    public function decryptForComponent($data, string $componentId)
+    public function decryptForComponent(#[SensitiveParameter] $data, string $componentId)
     {
         $wrappers = $this->getWrappers($componentId, null, null, null);
         return $this->decrypt($data, $wrappers);
@@ -240,7 +256,7 @@ class ObjectEncryptor
      * @param T $data
      * @return T
      */
-    public function decryptForProject($data, string $componentId, string $projectId)
+    public function decryptForProject(#[SensitiveParameter] $data, string $componentId, string $projectId)
     {
         $wrappers = $this->getWrappers($componentId, $projectId, null, null);
         return $this->decrypt($data, $wrappers);
@@ -251,8 +267,13 @@ class ObjectEncryptor
      * @param T $data
      * @return T
      */
-    public function decryptForConfiguration($data, string $componentId, string $projectId, string $configurationId)
-    {
+    public function decryptForConfiguration(
+        #[SensitiveParameter]
+        $data,
+        string $componentId,
+        string $projectId,
+        string $configurationId,
+    ) {
         $wrappers = $this->getWrappers($componentId, $projectId, $configurationId, null);
         return $this->decrypt($data, $wrappers);
     }
@@ -262,7 +283,7 @@ class ObjectEncryptor
      * @param T $data
      * @return T
      */
-    public function decryptForProjectWide($data, string $projectId)
+    public function decryptForProjectWide(#[SensitiveParameter] $data, string $projectId)
     {
         $wrappers = $this->getWrappers(null, $projectId, null, null);
         return $this->decrypt($data, $wrappers);
@@ -274,8 +295,13 @@ class ObjectEncryptor
      * @param self::BRANCH_TYPE_DEFAULT | self::BRANCH_TYPE_DEV $branchType
      * @return T
      */
-    public function decryptForBranchType($data, string $componentId, string $projectId, string $branchType)
-    {
+    public function decryptForBranchType(
+        #[SensitiveParameter]
+        $data,
+        string $componentId,
+        string $projectId,
+        string $branchType,
+    ) {
         $wrappers = $this->getWrappers($componentId, $projectId, null, $branchType);
         return $this->decrypt($data, $wrappers);
     }
@@ -287,6 +313,7 @@ class ObjectEncryptor
      * @return T
      */
     public function decryptForBranchTypeConfiguration(
+        #[SensitiveParameter]
         $data,
         string $componentId,
         string $projectId,
@@ -303,8 +330,12 @@ class ObjectEncryptor
      * @param self::BRANCH_TYPE_DEFAULT | self::BRANCH_TYPE_DEV $branchType
      * @return T
      */
-    public function decryptForProjectWideBranchType($data, string $projectId, string $branchType)
-    {
+    public function decryptForProjectWideBranchType(
+        #[SensitiveParameter]
+        $data,
+        string $projectId,
+        string $branchType,
+    ) {
         $wrappers = $this->getWrappers(null, $projectId, null, $branchType);
         return $this->decrypt($data, $wrappers);
     }
@@ -316,7 +347,7 @@ class ObjectEncryptor
      * @throws ApplicationException
      * @throws UserException
      */
-    private function encrypt($data, array $wrappers, string $wrapperName)
+    private function encrypt(#[SensitiveParameter] $data, #[SensitiveParameter] array $wrappers, string $wrapperName)
     {
         foreach ($wrappers as $cryptoWrapper) {
             if (get_class($cryptoWrapper) === $wrapperName) {
@@ -348,7 +379,7 @@ class ObjectEncryptor
      * @throws ApplicationException
      * @throws UserException
      */
-    private function decrypt($data, array $wrappers)
+    private function decrypt(#[SensitiveParameter] $data, #[SensitiveParameter] array $wrappers)
     {
         if (is_scalar($data)) {
             return $this->decryptValue($data, $wrappers);
@@ -363,8 +394,10 @@ class ObjectEncryptor
         throw new ApplicationException('Only stdClass, array and string are supported types for decryption.');
     }
 
-    private function findWrapper(string $value, array $wrappers): ?CryptoWrapperInterface
-    {
+    private function findWrapper(
+        #[SensitiveParameter] string $value,
+        #[SensitiveParameter] array $wrappers,
+    ): ?CryptoWrapperInterface {
         $selectedWrapper = null;
         foreach ($wrappers as $wrapper) {
             if (str_starts_with($value, $wrapper->getPrefix())) {
@@ -374,7 +407,7 @@ class ObjectEncryptor
         return $selectedWrapper;
     }
 
-    private function decryptValue(string $value, array $wrappers): string
+    private function decryptValue(#[SensitiveParameter] string $value, #[SensitiveParameter] array $wrappers): string
     {
         if ($value === '' || RegexHelper::matchesVariable($value)) {
             return $value;
@@ -382,12 +415,12 @@ class ObjectEncryptor
 
         $wrapper = $this->findWrapper($value, $wrappers);
         if (!$wrapper) {
-            throw new UserException(sprintf('Value "%s" is not an encrypted value.', $value), 0);
+            throw new UserException($this->getNotEncryptedValueMessage($value), 0);
         } else {
             try {
                 return $wrapper->decrypt(substr($value, mb_strlen($wrapper->getPrefix())));
             } catch (UserException $e) {
-                throw new UserException(sprintf('Value "%s" is not an encrypted value.', $value), $e->getCode(), $e);
+                throw new UserException($this->getNotEncryptedValueMessage($value), $e->getCode(), $e);
             } catch (Throwable $e) {
                 // decryption failed for more serious reasons
                 throw new ApplicationException('Decryption failed: ' . $e->getMessage(), $e->getCode(), $e);
@@ -400,8 +433,13 @@ class ObjectEncryptor
      * @param mixed $value Value to encrypt.
      * @return array|bool|float|int|stdClass|string|null
      */
-    private function encryptItem($key, $value, array $wrappers, CryptoWrapperInterface $wrapper)
-    {
+    private function encryptItem(
+        $key,
+        #[SensitiveParameter]
+        $value,
+        #[SensitiveParameter] array $wrappers,
+        #[SensitiveParameter] CryptoWrapperInterface $wrapper,
+    ) {
         if (is_scalar($value) || is_null($value)) {
             if (str_starts_with((string) $key, '#')) {
                 return $this->encryptValue((string) $value, $wrappers, $wrapper);
@@ -453,24 +491,37 @@ class ObjectEncryptor
         ];
     }
 
-    private function isKnownWrapper(string $value): bool
+    private function findKnownWrapperPrefix(#[SensitiveParameter] string $value): ?string
     {
         foreach ($this->getKnownWrapperPrefixes() as $prefix) {
             if (str_starts_with($value, $prefix)) {
-                return true;
+                return $prefix;
             }
         }
-        return false;
+        return null;
     }
 
-    private function encryptValue(string $value, array $wrappers, CryptoWrapperInterface $wrapper): string
+    private function getNotEncryptedValueMessage(#[SensitiveParameter] string $value): string
     {
+        $prefix = $this->findKnownWrapperPrefix($value);
+        if ($prefix === null) {
+            return 'Value is not an encrypted value.';
+        }
+        return sprintf('Value with prefix "%s" is not an encrypted value.', $prefix);
+    }
+
+    private function encryptValue(
+        #[SensitiveParameter]
+        string $value,
+        #[SensitiveParameter] array $wrappers,
+        #[SensitiveParameter] CryptoWrapperInterface $wrapper,
+    ): string {
         if (RegexHelper::matchesVariable($value)) {
             return $value;
         }
 
         // return self if already encrypted with any wrapper
-        if ($this->isKnownWrapper($value)) {
+        if ($this->findKnownWrapperPrefix($value) !== null) {
             return $value;
         }
 
@@ -481,8 +532,12 @@ class ObjectEncryptor
         }
     }
 
-    private function encryptArray(array $data, array $wrappers, CryptoWrapperInterface $wrapper): array
-    {
+    private function encryptArray(
+        #[SensitiveParameter]
+        array $data,
+        #[SensitiveParameter] array $wrappers,
+        #[SensitiveParameter] CryptoWrapperInterface $wrapper,
+    ): array {
         $result = [];
         foreach ($data as $key => $value) {
             $result[$key] = $this->encryptItem($key, $value, $wrappers, $wrapper);
@@ -490,8 +545,12 @@ class ObjectEncryptor
         return $result;
     }
 
-    private function encryptObject(stdClass $data, array $wrappers, CryptoWrapperInterface $wrapper): stdClass
-    {
+    private function encryptObject(
+        #[SensitiveParameter]
+        stdClass $data,
+        #[SensitiveParameter] array $wrappers,
+        #[SensitiveParameter] CryptoWrapperInterface $wrapper,
+    ): stdClass {
         $result = new stdClass();
         foreach (get_object_vars($data) as $key => $value) {
             $result->{$key} = $this->encryptItem($key, $value, $wrappers, $wrapper);
@@ -504,7 +563,7 @@ class ObjectEncryptor
      * @param mixed $value Value to decrypt.
      * @return array|bool|float|int|stdClass|string|null Decrypted value.
      */
-    private function decryptItem($key, $value, array $wrappers)
+    private function decryptItem($key, #[SensitiveParameter] $value, #[SensitiveParameter] array $wrappers)
     {
         if (is_scalar($value) || is_null($value)) {
             if (substr((string) $key, 0, 1) === '#') {
@@ -527,8 +586,10 @@ class ObjectEncryptor
         }
     }
 
-    private function decryptObject(stdClass $data, array $wrappers): stdClass
-    {
+    private function decryptObject(
+        #[SensitiveParameter] stdClass $data,
+        #[SensitiveParameter] array $wrappers,
+    ): stdClass {
         $result = new stdClass();
         foreach (get_object_vars($data) as $key => $value) {
             $result->{$key} = $this->decryptItem($key, $value, $wrappers);
@@ -536,7 +597,7 @@ class ObjectEncryptor
         return $result;
     }
 
-    private function decryptArray(array $data, array $wrappers): array
+    private function decryptArray(#[SensitiveParameter] array $data, #[SensitiveParameter] array $wrappers): array
     {
         $result = [];
         foreach ($data as $key => $value) {

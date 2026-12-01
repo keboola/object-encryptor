@@ -27,8 +27,11 @@ jobs:
           create_credentials_file: true
 
       - name: Build image
+        env:
+          DOCKERHUB_USER: ${{ secrets.DOCKERHUB_USER }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
-          docker login --username "$DOCKERHUB_USER" --password "$DOCKERHUB_TOKEN"
+          echo "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USER" --password-stdin
           docker compose build
       - name: Run tests
         run: |          

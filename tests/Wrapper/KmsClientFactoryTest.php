@@ -24,9 +24,11 @@ class KmsClientFactoryTest extends AbstractTestCase
             'KeyId' => self::getKmsKeyId(),
             'Plaintext' => $originalValue,
         ]);
+        $ciphertextBlob = $encryptedValue['CiphertextBlob'];
+        self::assertIsString($ciphertextBlob);
         $decryptedValue = $client->decrypt([
             'KeyId' => self::getKmsKeyId(),
-            'CiphertextBlob' => $encryptedValue['CiphertextBlob'],
+            'CiphertextBlob' => $ciphertextBlob,
         ]);
 
         self::assertSame($originalValue, $decryptedValue['Plaintext']);
@@ -47,9 +49,11 @@ class KmsClientFactoryTest extends AbstractTestCase
             'KeyId' => self::getKmsKeyId(),
             'Plaintext' => $originalValue,
         ]);
+        $ciphertextBlob = $encryptedValue['CiphertextBlob'];
+        self::assertIsString($ciphertextBlob);
         $decryptedValue = $client->decrypt([
             'KeyId' => self::getKmsKeyId(),
-            'CiphertextBlob' => $encryptedValue['CiphertextBlob'],
+            'CiphertextBlob' => $ciphertextBlob,
         ]);
 
         self::assertSame($originalValue, $decryptedValue['Plaintext']);

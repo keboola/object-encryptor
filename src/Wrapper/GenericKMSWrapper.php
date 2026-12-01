@@ -16,6 +16,7 @@ use Keboola\ObjectEncryptor\Exception\UserException;
 use Retry\BackOff\ExponentialBackOffPolicy;
 use Retry\Policy\SimpleRetryPolicy;
 use Retry\RetryProxy;
+use SensitiveParameter;
 use Throwable;
 
 /**
@@ -80,7 +81,11 @@ class GenericKMSWrapper implements CryptoWrapperInterface
             $safeKey = Encoding::saveBytesToChecksummedAsciiSafeString(Key::KEY_CURRENT_VERSION, $plainKey);
             return ['kms' => $encryptedKey, 'local' => Key::loadFromAsciiSafeString($safeKey)];
         } catch (Throwable $e) {
-            throw new ApplicationException('Failed to obtain encryption key.', $e->getCode(), $e);
+            throw new ApplicationException(
+                'Failed to obtain encryption key.',
+                $e->getCode(),
+                PreviousException::withoutValues($e),
+            );
         }
     }
 
@@ -97,7 +102,7 @@ class GenericKMSWrapper implements CryptoWrapperInterface
         return 'KBC::Secure::';
     }
 
-    public function encrypt(?string $data): string
+    public function encrypt(#[SensitiveParameter] ?string $data): string
     {
         $this->validateState();
         try {
@@ -106,11 +111,15 @@ class GenericKMSWrapper implements CryptoWrapperInterface
             $resultBinary = [$payload, $key['kms']];
             return base64_encode((string) gzcompress(serialize($resultBinary)));
         } catch (Throwable $e) {
-            throw new ApplicationException('Ciphering failed: ' . $e->getMessage(), $e->getCode(), $e);
+            throw new ApplicationException(
+                'Ciphering failed: ' . PreviousException::messageWithoutValues($e),
+                $e->getCode(),
+                PreviousException::withoutValues($e),
+            );
         }
     }
 
-    public function decrypt(string $encryptedData): string
+    public function decrypt(#[SensitiveParameter] string $encryptedData): string
     {
         $this->validateState();
         try {
@@ -118,8 +127,8 @@ class GenericKMSWrapper implements CryptoWrapperInterface
                 (string) gzuncompress(base64_decode($encryptedData)),
                 ['allowed_classes' => false],
             );
-        } catch (Throwable $e) {
-            throw new UserException('Deciphering failed.', 0, $e);
+        } catch (Throwable) {
+            throw new UserException('Deciphering failed.');
         }
         if (!is_array($encrypted) || count($encrypted) !== 2) {
             throw new UserException('Deciphering failed.');
@@ -136,12 +145,19 @@ class GenericKMSWrapper implements CryptoWrapperInterface
                 ]);
             });
         } catch (KmsException $e) {
-            throw new UserException('Deciphering failed.', 0, $e);
+            throw new UserException('Deciphering failed.', 0, PreviousException::withoutValues($e));
         } catch (Throwable $e) {
-            throw new ApplicationException('Deciphering failed.', $e->getCode(), $e);
+            throw new ApplicationException(
+                'Deciphering failed.',
+                $e->getCode(),
+                PreviousException::withoutValues($e),
+            );
         }
         if (empty($result['Plaintext'])) {
             throw new ApplicationException('Invalid KMS response.');
+        }
+        if (!is_string($encrypted[0])) {
+            throw new UserException('Deciphering failed.');
         }
         try {
             $decryptedKey = $result['Plaintext'];
@@ -153,7 +169,7 @@ class GenericKMSWrapper implements CryptoWrapperInterface
             $key = Key::loadFromAsciiSafeString($safeKey);
             return Crypto::decrypt($encrypted[0], $key, true);
         } catch (Throwable $e) {
-            throw new UserException('Deciphering failed.', 0, $e);
+            throw new UserException('Deciphering failed.', 0, PreviousException::withoutValues($e));
         }
     }
 }

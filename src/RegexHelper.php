@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Keboola\ObjectEncryptor;
 
 use Keboola\ObjectEncryptor\Exception\ApplicationException;
+use SensitiveParameter;
 
 class RegexHelper
 {
-    public static function matchesVariable(string $value): bool
+    public static function matchesVariable(#[SensitiveParameter] string $value): bool
     {
         // based on https://github.com/keboola/platform-libraries/blob/main/libs/configuration-variables-resolver/src/VariablesRenderer/RegexRenderer.php#L32
         // (?<!{) - do not match more than two opening braces
