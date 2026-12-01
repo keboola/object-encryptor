@@ -6,6 +6,7 @@ namespace Keboola\ObjectEncryptor\Wrapper;
 
 use Defuse\Crypto\Crypto;
 use Defuse\Crypto\Key;
+use JsonException;
 use Keboola\AzureKeyVaultClient\Authentication\AuthenticatorFactory;
 use Keboola\AzureKeyVaultClient\Client;
 use Keboola\AzureKeyVaultClient\Exception\InvalidResponseException;
@@ -131,12 +132,28 @@ class GenericAKVWrapper implements CryptoWrapperInterface
                 self::SECRET_NAME => $secret->getName(),
                 self::SECRET_VERSION => $secret->getVersion(),
             ]);
-        } catch (InvalidResponseException $e) {
-            // The message may contain the raw Key Vault response with the key, so it must not be passed on.
-            throw new ApplicationException('Ciphering failed: Invalid response from Azure Key Vault.', $e->getCode());
         } catch (Throwable $e) {
-            throw new ApplicationException('Ciphering failed: ' . $e->getMessage(), $e->getCode(), $e);
+            if ($this->mayExposeResponse($e)) {
+                throw new ApplicationException(
+                    'Ciphering failed: Invalid response from Azure Key Vault.',
+                    $e->getCode(),
+                );
+            }
+            throw new ApplicationException(
+                'Ciphering failed: ' . $e->getMessage(),
+                $e->getCode(),
+                PreviousException::withoutValues($e),
+            );
         }
+    }
+
+    /**
+     * The Key Vault client keeps the raw response, which contains the key, in the message of
+     * InvalidResponseException and in the stack trace of a JSON parsing failure.
+     */
+    private function mayExposeResponse(Throwable $e): bool
+    {
+        return $e instanceof InvalidResponseException || $e->getPrevious() instanceof JsonException;
     }
 
     private function verifyMetadata(array $cipherMetadata, array $localMetadata): void
@@ -171,18 +188,16 @@ class GenericAKVWrapper implements CryptoWrapperInterface
             ) {
                 throw new ApplicationException('Deciphering failed.');
             }
-        } catch (InvalidResponseException $e) {
-            // The message may contain the raw Key Vault response with the key, so it must not be chained.
-            throw new ApplicationException('Deciphering failed.', $e->getCode());
         } catch (Throwable $e) {
-            throw new ApplicationException('Deciphering failed.', $e->getCode(), $e);
+            $previous = $this->mayExposeResponse($e) ? null : $e;
+            throw new ApplicationException('Deciphering failed.', $e->getCode(), $previous);
         }
         $this->verifyMetadata($decryptedContext[self::METADATA_INDEX], $this->metadata);
         try {
             $key = Key::loadFromAsciiSafeString($decryptedContext[self::KEY_INDEX]);
             return Crypto::decrypt($encrypted[self::PAYLOAD_INDEX], $key, true);
         } catch (Throwable $e) {
-            throw new ApplicationException('Deciphering failed.', $e->getCode(), $e);
+            throw new ApplicationException('Deciphering failed.', $e->getCode(), PreviousException::withoutValues($e));
         }
     }
 

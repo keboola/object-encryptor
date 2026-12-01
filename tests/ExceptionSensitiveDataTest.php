@@ -5,15 +5,19 @@ declare(strict_types=1);
 namespace Keboola\ObjectEncryptor\Tests;
 
 use Aws\Kms\KmsClient;
+use Defuse\Crypto\Exception\EnvironmentIsBrokenException;
+use Defuse\Crypto\Key;
+use Google\Cloud\Kms\V1\DecryptResponse;
 use Google\Cloud\Kms\V1\KeyManagementServiceClient;
+use JsonException;
 use Keboola\AzureKeyVaultClient\Client;
+use Keboola\AzureKeyVaultClient\Exception\ClientException;
 use Keboola\AzureKeyVaultClient\Responses\SecretBundle;
 use Keboola\ObjectEncryptor\EncryptorOptions;
 use Keboola\ObjectEncryptor\Exception\ApplicationException;
 use Keboola\ObjectEncryptor\Exception\UserException;
 use Keboola\ObjectEncryptor\ObjectEncryptor;
 use Keboola\ObjectEncryptor\RegexHelper;
-use Keboola\ObjectEncryptor\Wrapper\CryptoWrapperInterface;
 use Keboola\ObjectEncryptor\Wrapper\GenericAKVWrapper;
 use Keboola\ObjectEncryptor\Wrapper\GenericGKMSWrapper;
 use Keboola\ObjectEncryptor\Wrapper\GenericKMSWrapper;
@@ -205,6 +209,126 @@ class ExceptionSensitiveDataTest extends TestCase
         $this->assertCanaryAbsent($e);
     }
 
+    public function testAkvWrapperEncryptUnparsableResponse(): void
+    {
+        $client = $this->createMock(Client::class);
+        $client->method('setSecret')->willReturnCallback(fn() => $this->failToParseResponse());
+        $wrapper = $this->getAkvWrapper($client);
+
+        $e = $this->catchException(fn() => $wrapper->encrypt('secret'));
+
+        self::assertSame(ApplicationException::class, get_class($e));
+        self::assertSame('Ciphering failed: Invalid response from Azure Key Vault.', $e->getMessage());
+        self::assertSame(JSON_ERROR_CTRL_CHAR, $e->getCode());
+        $this->assertCanaryAbsent($e);
+    }
+
+    public function testAkvWrapperDecryptUnparsableResponse(): void
+    {
+        $client = $this->createMock(Client::class);
+        $client->method('getSecret')->willReturnCallback(fn() => $this->failToParseResponse());
+        $wrapper = $this->getAkvWrapper($client);
+
+        $e = $this->catchException(fn() => $wrapper->decrypt($this->getAkvCipher('payload')));
+
+        self::assertSame(ApplicationException::class, get_class($e));
+        self::assertSame('Deciphering failed.', $e->getMessage());
+        self::assertSame(JSON_ERROR_CTRL_CHAR, $e->getCode());
+        $this->assertCanaryAbsent($e);
+    }
+
+    public function testKmsWrapperDecryptCorruptedPayload(): void
+    {
+        $kmsClient = $this->getMockBuilder(KmsClient::class)
+            ->disableOriginalConstructor()
+            ->addMethods(['decrypt'])
+            ->getMock();
+        $kmsClient->method('decrypt')->willReturn(['Plaintext' => random_bytes(32)]);
+        $wrapper = new GenericKMSWrapper(
+            $kmsClient,
+            new EncryptorOptions(stackId: 'stack', kmsKeyId: 'key', kmsRegion: 'region', backoffMaxTries: 1),
+        );
+        $cipher = base64_encode((string) gzcompress(serialize([self::CANARY, 'encrypted key'])));
+
+        $e = $this->catchException(fn() => $wrapper->decrypt($cipher));
+
+        self::assertSame(UserException::class, get_class($e));
+        self::assertSame('Deciphering failed.', $e->getMessage());
+        $this->assertCanaryAbsent($e);
+        $this->assertDefuseFailureDescribed($e);
+    }
+
+    public function testGkmsWrapperDecryptCorruptedPayload(): void
+    {
+        $client = $this->createMock(KeyManagementServiceClient::class);
+        $client->method('decrypt')->willReturn(
+            new DecryptResponse(['plaintext' => Key::createNewRandomKey()->saveToAsciiSafeString()]),
+        );
+        $wrapper = new GenericGKMSWrapper(
+            $client,
+            new EncryptorOptions(stackId: 'stack', gkmsKeyId: 'key', backoffMaxTries: 1),
+        );
+        $cipher = base64_encode((string) gzcompress(serialize([0 => 'encrypted key', 1 => self::CANARY])));
+
+        $e = $this->catchException(fn() => $wrapper->decrypt($cipher));
+
+        self::assertSame(ApplicationException::class, get_class($e));
+        self::assertSame('Deciphering failed.', $e->getMessage());
+        $this->assertCanaryAbsent($e);
+        $this->assertDefuseFailureDescribed($e);
+    }
+
+    public function testAkvWrapperDecryptCorruptedPayload(): void
+    {
+        $context = base64_encode((string) gzcompress(serialize([
+            0 => [],
+            1 => Key::createNewRandomKey()->saveToAsciiSafeString(),
+        ])));
+        $client = $this->createMock(Client::class);
+        $client->method('getSecret')->willReturn(new SecretBundle([
+            'id' => 'https://test.vault.azure.net/secrets/name/version',
+            'attributes' => [],
+            'value' => $context,
+        ]));
+        $wrapper = $this->getAkvWrapper($client);
+
+        $e = $this->catchException(fn() => $wrapper->decrypt($this->getAkvCipher(self::CANARY)));
+
+        self::assertSame(ApplicationException::class, get_class($e));
+        self::assertSame('Deciphering failed.', $e->getMessage());
+        $this->assertCanaryAbsent($e);
+        $this->assertDefuseFailureDescribed($e);
+    }
+
+    public function testAkvWrapperEncryptCryptoFailure(): void
+    {
+        $client = $this->createMock(Client::class);
+        $client->method('setSecret')->willReturnCallback(fn() => $this->failToEncrypt(self::CANARY));
+        $wrapper = $this->getAkvWrapper($client);
+
+        $e = $this->catchException(fn() => $wrapper->encrypt('secret'));
+
+        self::assertSame('Ciphering failed: broken environment', $e->getMessage());
+        $this->assertCanaryAbsent($e);
+        $this->assertDefuseFailureDescribed($e);
+    }
+
+    public function testGkmsWrapperEncryptCryptoFailure(): void
+    {
+        $client = $this->createMock(KeyManagementServiceClient::class);
+        $client->method('encrypt')->willReturnCallback(fn() => $this->failToEncrypt(self::CANARY));
+        $wrapper = new GenericGKMSWrapper(
+            $client,
+            new EncryptorOptions(stackId: 'stack', gkmsKeyId: 'key', backoffMaxTries: 1),
+        );
+
+        $e = $this->catchException(fn() => $wrapper->encrypt('secret'));
+
+        self::assertSame('Ciphering failed: broken environment', $e->getMessage());
+        $this->assertCanaryAbsent($e);
+        $this->assertDefuseFailureDescribed($e);
+    }
+
     /**
      * @dataProvider sensitiveClassProvider
      * @param class-string $className
@@ -237,7 +361,6 @@ class ExceptionSensitiveDataTest extends TestCase
     {
         yield 'encryptor' => [ObjectEncryptor::class];
         yield 'regex helper' => [RegexHelper::class];
-        yield 'wrapper interface' => [CryptoWrapperInterface::class];
         yield 'KMS wrapper' => [GenericKMSWrapper::class];
         yield 'AKV wrapper' => [GenericAKVWrapper::class];
         yield 'GKMS wrapper' => [GenericGKMSWrapper::class];
@@ -263,6 +386,36 @@ class ExceptionSensitiveDataTest extends TestCase
             ->getMock();
         $wrapper->method('getClient')->willReturn($client);
         return $wrapper;
+    }
+
+    private function getAkvCipher(string $payload): string
+    {
+        return base64_encode((string) gzcompress(serialize([2 => $payload, 3 => 'name', 4 => 'version'])));
+    }
+
+    // The same way the Key Vault client fails on a truncated response.
+    private function failToParseResponse(): never
+    {
+        try {
+            json_decode('{"value":"' . self::CANARY, true, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException $e) {
+            throw new ClientException($e->getMessage(), $e->getCode(), $e);
+        }
+        self::fail('Parsing was expected to fail.');
+    }
+
+    // Stands for a library frame which does not redact its arguments.
+    private function failToEncrypt(string $plaintext): never
+    {
+        throw new EnvironmentIsBrokenException('broken environment');
+    }
+
+    private function assertDefuseFailureDescribed(Throwable $e): void
+    {
+        $previous = $e->getPrevious();
+        self::assertNotNull($previous);
+        self::assertStringStartsWith('Defuse\\Crypto\\Exception\\', $previous->getMessage());
+        self::assertNull($previous->getPrevious());
     }
 
     private function catchException(callable $action): Throwable

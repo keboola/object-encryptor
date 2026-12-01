@@ -101,7 +101,11 @@ class GenericGKMSWrapper implements CryptoWrapperInterface
                 self::KEY_INDEX => $encryptedKey,
             ]);
         } catch (Throwable $e) {
-            throw new ApplicationException('Ciphering failed: ' . $e->getMessage(), $e->getCode(), $e);
+            throw new ApplicationException(
+                'Ciphering failed: ' . $e->getMessage(),
+                $e->getCode(),
+                PreviousException::withoutValues($e),
+            );
         }
     }
 
@@ -134,7 +138,7 @@ class GenericGKMSWrapper implements CryptoWrapperInterface
             $key = Key::loadFromAsciiSafeString($decryptedKey);
             return Crypto::decrypt($encrypted[self::PAYLOAD_INDEX], $key, true);
         } catch (Throwable $e) {
-            throw new ApplicationException('Deciphering failed.', $e->getCode(), $e);
+            throw new ApplicationException('Deciphering failed.', $e->getCode(), PreviousException::withoutValues($e));
         }
     }
 

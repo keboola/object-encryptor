@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Keboola\ObjectEncryptor\Wrapper;
 
-use SensitiveParameter;
-
 interface CryptoWrapperInterface
 {
     /**
@@ -14,7 +12,7 @@ interface CryptoWrapperInterface
      */
     public static function getPrefix(): string;
 
-    public function encrypt(#[SensitiveParameter] string $data): string;
+    public function encrypt(string $data): string;
 
-    public function decrypt(#[SensitiveParameter] string $encryptedData): string;
+    public function decrypt(string $encryptedData): string;
 }

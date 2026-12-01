@@ -107,7 +107,11 @@ class GenericKMSWrapper implements CryptoWrapperInterface
             $resultBinary = [$payload, $key['kms']];
             return base64_encode((string) gzcompress(serialize($resultBinary)));
         } catch (Throwable $e) {
-            throw new ApplicationException('Ciphering failed: ' . $e->getMessage(), $e->getCode(), $e);
+            throw new ApplicationException(
+                'Ciphering failed: ' . $e->getMessage(),
+                $e->getCode(),
+                PreviousException::withoutValues($e),
+            );
         }
     }
 
@@ -154,7 +158,7 @@ class GenericKMSWrapper implements CryptoWrapperInterface
             $key = Key::loadFromAsciiSafeString($safeKey);
             return Crypto::decrypt($encrypted[0], $key, true);
         } catch (Throwable $e) {
-            throw new UserException('Deciphering failed.', 0, $e);
+            throw new UserException('Deciphering failed.', 0, PreviousException::withoutValues($e));
         }
     }
 }
